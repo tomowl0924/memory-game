@@ -17,9 +17,17 @@ export async function Header() {
 
   return (
     <header className="flex items-center justify-between border-b border-black/10 px-6 py-3 dark:border-white/10">
-      <Link href="/" className="text-sm font-semibold">
-        Memory Game
-      </Link>
+      <nav className="flex items-center gap-4">
+        <Link href="/" className="text-sm font-semibold">
+          Memory Game
+        </Link>
+        <Link
+          href="/ranking"
+          className="text-sm text-black/70 hover:text-black dark:text-white/70 dark:hover:text-white"
+        >
+          ランキング
+        </Link>
+      </nav>
       {account && (
         <span className="text-sm text-black/70 dark:text-white/70">
           {account.name}

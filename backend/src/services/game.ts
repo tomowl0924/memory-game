@@ -1,6 +1,7 @@
 import { db } from "../infrastructure/db/index.js";
 import { gameRepository, type Game } from "../infrastructure/repositories/game.js";
 import { gameCardRepository } from "../infrastructure/repositories/gameCard.js";
+import { scoreRepository } from "../infrastructure/repositories/score.js";
 import { GameNotFoundError, InvalidMoveError } from "../errors.js";
 
 export type CreateGameInput = {
@@ -30,6 +31,7 @@ export type FlipResult =
       positions: [number, number];
       pairKey: number;
       completed: boolean;
+      score: { turnCount: number; durationSeconds: number } | null;
     };
 
 // size*size 枚のカードに (size*size)/2 種類の pairKey を2枚ずつ割り当て、シャッフルする。
@@ -150,13 +152,36 @@ export const gameService = {
         throw new InvalidMoveError("position が範囲外です");
       }
 
+      // ターン確定（一致・不一致どちらも1ターンとしてカウントする）
+      await gameRepository.incrementTurnCount(gameId, tx);
+
       if (first.pairKey === card.pairKey) {
         await gameCardRepository.markMatched(gameId, [first.position, position], tx);
         await gameRepository.setPendingFlip(gameId, null, tx);
 
         const complete = await gameCardRepository.allMatched(gameId, tx);
+        let score: { turnCount: number; durationSeconds: number } | null = null;
+
         if (complete) {
-          await gameRepository.markCompleted(gameId, tx);
+          const completedAt = new Date();
+          await gameRepository.markCompleted(gameId, completedAt, tx);
+
+          const finalTurnCount = game.turnCount + 1; // 直前でインクリメント済みの値
+          const durationSeconds = Math.round(
+            (completedAt.getTime() - game.startedAt.getTime()) / 1000,
+          );
+
+          await scoreRepository.create(
+            {
+              accountId,
+              gameId,
+              size: owned.size,
+              turnCount: finalTurnCount,
+              durationSeconds,
+            },
+            tx,
+          );
+          score = { turnCount: finalTurnCount, durationSeconds };
         }
 
         return {
@@ -164,6 +189,7 @@ export const gameService = {
           positions: [first.position, position],
           pairKey: card.pairKey,
           completed: complete,
+          score,
         };
       }
 

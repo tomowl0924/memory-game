@@ -5,6 +5,7 @@ import jwt from "@fastify/jwt";
 import { authRoutes } from "./routes/auth.js";
 import { accountRoutes } from "./routes/account.js";
 import { gameRoutes } from "./routes/game.js";
+import { scoreRoutes } from "./routes/score.js";
 import { authenticate } from "./middleware/authenticate.js";
 import { env, isProd } from "./config/env.js";
 
@@ -56,6 +57,7 @@ export function buildApp(): FastifyInstance {
 
     await protectedRoutes.register(accountRoutes);
     await protectedRoutes.register(gameRoutes);
+    await protectedRoutes.register(scoreRoutes);
   });
 
   return app;

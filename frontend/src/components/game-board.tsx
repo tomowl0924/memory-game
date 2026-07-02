@@ -16,6 +16,8 @@ export type BoardView = {
   cards: BoardCard[];
 };
 
+type ClearScore = { turnCount: number; durationSeconds: number };
+
 type FlipResponse =
   | { status: "pending"; position: number; pairKey: number }
   | { status: "mismatch"; positions: [number, number]; pairKeys: [number, number] }
@@ -24,6 +26,7 @@ type FlipResponse =
       positions: [number, number];
       pairKey: number;
       completed: boolean;
+      score: ClearScore | null;
     };
 
 type RestartResponse = { board: BoardView };
@@ -78,6 +81,8 @@ export function GameBoard({
   // リクエスト中・不一致を見せている間はカードを押せないようにする
   const [locked, setLocked] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // クリア時の記録。ページ再読み込みでは復元されない（getBoard はスコアを返さない設計のため）
+  const [clearScore, setClearScore] = useState<ClearScore | null>(null);
 
   const handleFlip = async (position: number) => {
     const card = cards.find((c) => c.position === position);
@@ -123,6 +128,7 @@ export function GameBoard({
         ),
       );
       setCompleted(result.completed);
+      setClearScore(result.score);
       setLocked(false);
       return;
     }
@@ -176,6 +182,7 @@ export function GameBoard({
     const { board } = (await res.json()) as RestartResponse;
     setCards(board.cards);
     setCompleted(board.completed);
+    setClearScore(null);
     setLocked(false);
   };
 
@@ -203,9 +210,22 @@ export function GameBoard({
       </div>
 
       {completed && (
-        <p className="text-lg font-semibold text-emerald-600 dark:text-emerald-400">
-          クリア！🎉
-        </p>
+        <div className="flex flex-col items-center gap-2">
+          <p className="text-lg font-semibold text-emerald-600 dark:text-emerald-400">
+            クリア！🎉
+          </p>
+          {clearScore && (
+            <p className="text-sm text-black/70 dark:text-white/70">
+              {clearScore.turnCount}手・{clearScore.durationSeconds}秒でクリア！
+            </p>
+          )}
+          <Link
+            href={`/ranking?size=${initialBoard.size}`}
+            className="rounded-full border border-black/15 px-4 py-1.5 text-xs font-medium transition-colors hover:bg-black/[.04] dark:border-white/20 dark:hover:bg-white/[.06]"
+          >
+            ランキングを見る
+          </Link>
+        </div>
       )}
       {error && (
         <p role="alert" className="text-sm text-red-600 dark:text-red-400">

@@ -1,4 +1,4 @@
-import { desc, eq } from "drizzle-orm";
+import { desc, eq, sql } from "drizzle-orm";
 import { db } from "../db/index.js";
 import { games } from "../db/schema.js";
 
@@ -26,6 +26,8 @@ export type GameOwnerRow = {
   size: number;
   completedAt: Date | null;
   pendingFlipPosition: number | null;
+  turnCount: number;
+  startedAt: Date;
 };
 
 const gameColumns = {
@@ -70,6 +72,8 @@ export const gameRepository = {
         size: games.size,
         completedAt: games.completedAt,
         pendingFlipPosition: games.pendingFlipPosition,
+        turnCount: games.turnCount,
+        startedAt: games.startedAt,
       })
       .from(games)
       .where(eq(games.id, id));
@@ -88,6 +92,8 @@ export const gameRepository = {
         size: games.size,
         completedAt: games.completedAt,
         pendingFlipPosition: games.pendingFlipPosition,
+        turnCount: games.turnCount,
+        startedAt: games.startedAt,
       })
       .from(games)
       .where(eq(games.id, id))
@@ -106,18 +112,32 @@ export const gameRepository = {
       .where(eq(games.id, gameId));
   },
 
-  async markCompleted(gameId: number, executor: Executor = db): Promise<void> {
+  async markCompleted(
+    gameId: number,
+    completedAt: Date,
+    executor: Executor = db,
+  ): Promise<void> {
+    await executor.update(games).set({ completedAt }).where(eq(games.id, gameId));
+  },
+
+  // 2枚目をめくって確定したターンをカウントする（DB側で原子的にインクリメント）
+  async incrementTurnCount(gameId: number, executor: Executor = db): Promise<void> {
     await executor
       .update(games)
-      .set({ completedAt: new Date() })
+      .set({ turnCount: sql`${games.turnCount} + 1` })
       .where(eq(games.id, gameId));
   },
 
-  // やり直し用: ターン状態・完了状態をクリアする
+  // やり直し用: ターン状態・完了状態・ターン数・計測開始時刻をまとめてリセットする
   async resetProgress(gameId: number, executor: Executor = db): Promise<void> {
     await executor
       .update(games)
-      .set({ pendingFlipPosition: null, completedAt: null })
+      .set({
+        pendingFlipPosition: null,
+        completedAt: null,
+        turnCount: 0,
+        startedAt: new Date(),
+      })
       .where(eq(games.id, gameId));
   },
 };
