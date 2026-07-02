@@ -3,6 +3,7 @@ import {
   bigint,
   boolean,
   check,
+  integer,
   pgTable,
   smallint,
   text,
@@ -49,6 +50,12 @@ export const games = pgTable(
     pendingFlipPosition: smallint("pending_flip_position"),
     // 全ペアが一致した時刻。null なら進行中。
     completedAt: timestamp("completed_at", { withTimezone: true }),
+    // 2枚目をめくって確定したターンの数（スコア記録用）。やり直すたびに0に戻る。
+    turnCount: smallint("turn_count").notNull().default(0),
+    // 計測開始時刻（やり直すたびにリセットされる）。createdAt（不変の作成時刻）とは別物。
+    startedAt: timestamp("started_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -56,7 +63,10 @@ export const games = pgTable(
       .notNull()
       .defaultNow(),
   },
-  (table) => [check("games_size_check", sql`${table.size} in (4, 6, 8)`)],
+  (table) => [
+    check("games_size_check", sql`${table.size} in (4, 6, 8)`),
+    check("games_turn_count_check", sql`${table.turnCount} >= 0`),
+  ],
 );
 
 // game_cards: 神経衰弱の盤面。1 ゲームにつき size*size 行。
@@ -80,4 +90,30 @@ export const gameCards = pgTable(
   ],
 );
 
-// 今後のテーブル（例: scores）もこのファイルに追記していく
+// scores: クリア記録（追記のみ・永続保存）。
+// 1回クリアするたびに1行増える。size ごとのランキングに使う。
+// size は games から非正規化して持つ（ランキング取得を games との JOIN 無しで済ませるため）。
+export const scores = pgTable(
+  "scores",
+  {
+    id: bigint("id", { mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+    accountId: bigint("account_id", { mode: "number" })
+      .notNull()
+      .references(() => accounts.id, { onDelete: "cascade" }),
+    // 追跡用（どのプレイで記録したか）。ランキング表示には使わない。
+    gameId: bigint("game_id", { mode: "number" })
+      .notNull()
+      .references(() => games.id, { onDelete: "cascade" }),
+    size: smallint("size").notNull(),
+    turnCount: smallint("turn_count").notNull(),
+    durationSeconds: integer("duration_seconds").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    check("scores_size_check", sql`${table.size} in (4, 6, 8)`),
+    check("scores_turn_count_check", sql`${table.turnCount} >= 1`),
+    check("scores_duration_seconds_check", sql`${table.durationSeconds} >= 0`),
+  ],
+);
